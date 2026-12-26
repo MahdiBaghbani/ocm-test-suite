@@ -7,6 +7,8 @@ import type {
   ProviderIdentityAdapter,
 } from "../contracts/contact";
 import type { ActorRef, LoginAdapter } from "../contracts/login";
+import type { ShareFileSenderAdapter } from "../contracts/share-file";
+import { captureAcceptanceScope } from "./accepted-recipient";
 import { takeEvidenceScreenshot } from "./evidence";
 import {
   clearRuntime,
@@ -30,6 +32,7 @@ export type ContactTrustSetupScenario = {
   contactTokenSender: ContactTokenSenderAdapter;
   contactTokenReceiver: ContactTokenReceiverAdapter;
   receiverIdentity: ProviderIdentityAdapter;
+  senderShareFile?: ShareFileSenderAdapter;
 };
 
 export type ContactTrustSetupConfig = {
@@ -57,24 +60,30 @@ export function defineContactTrustSetupSteps(config: ContactTrustSetupConfig): v
           checkpoint: "authenticated",
         });
 
-        return scenarioCase.contactTokenSender
-          .createInviteToken({ note: `cypress ${scenarioCase.id}` })
-          .then((inviteToken) => {
-            takeEvidenceScreenshot({
-              scenarioId: scenarioCase.id,
-              sequence: 2,
-              actor: "sender",
-              checkpoint: "invite-created",
-            });
+        return captureAcceptanceScope(
+          scenarioCase.senderShareFile,
+          senderCredentials,
+        ).then((acceptance) => {
+          return scenarioCase.contactTokenSender
+            .createInviteToken({ note: `cypress ${scenarioCase.id}` })
+            .then((inviteToken) => {
+              takeEvidenceScreenshot({
+                scenarioId: scenarioCase.id,
+                sequence: 2,
+                actor: "sender",
+                checkpoint: "invite-created",
+              });
 
-            const senderHost = new URL(String(Cypress.config("baseUrl"))).host;
+              const senderHost = new URL(String(Cypress.config("baseUrl"))).host;
 
-            return writeRuntime(scenarioRuntimePath, {
-              inviteToken,
-              inviteTokenSenderHost: senderHost,
-              [resourceRuntimeKey]: resourceName,
+              return writeRuntime(scenarioRuntimePath, {
+                ...acceptance,
+                inviteToken,
+                inviteTokenSenderHost: senderHost,
+                [resourceRuntimeKey]: resourceName,
+              });
             });
-          });
+        });
       });
   });
 

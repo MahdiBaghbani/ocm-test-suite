@@ -24,6 +24,16 @@ OpenCloud images. The OCM Test Suite selects them through
 `config/actors/defaults.nuon` and injects them into Cypress as `sender_username`, `sender_password`,
 `receiver_username`, and `receiver_password`.
 
+## Nextcloud Recipient Check
+
+When Nextcloud sends in `contact-token` or `contact-wayf`, the suite compares the
+saved contact with the `userID` and `recipientProvider` captured from the
+accepted invitation. It then shares only with the remote suggestion backed by
+that contact. If the MITM log exists, this evidence is required.
+
+Without a MITM log, the suite accepts exactly one new contact. Such a run checks
+contact selection. It does not prove who the recipient is.
+
 ## Provider JSON
 
 oCIS and OpenCloud need an `ocmproviders.json` that contains both the local

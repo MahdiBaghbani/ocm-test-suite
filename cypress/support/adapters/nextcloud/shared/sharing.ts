@@ -8,6 +8,14 @@ import {
   fileRowShowsSharedBadge,
   getFileRow,
 } from "./files";
+import {
+  laterShareePageUrls,
+  readRemoteSharees,
+  REMOTE_SHARE_TYPE,
+  type RemoteSharee,
+  requireRemoteSharee,
+  type SavedRecipient,
+} from "./saved-contacts";
 
 export function openSharingPanel(sharedFileName: string): void {
   getFileRow(sharedFileName).within(() => {
@@ -125,6 +133,72 @@ export function addExternalShare(
     timeout: 20000,
   }).should("be.visible");
 
+  saveExternalShare({ sharedFileName });
+}
+
+function optionShowsSharee(option: HTMLElement, sharee: RemoteSharee): boolean {
+  const normalize = (text: string | null) => (text ?? "").replace(/\s+/g, " ").trim();
+  return (
+    normalize(option.textContent).includes(normalize(sharee.name)) &&
+    Array.from(option.querySelectorAll("*")).some(
+      (el) => normalize(el.textContent) === `on ${sharee.server}`,
+    )
+  );
+}
+
+export function addSavedContactShare(params: {
+  recipient: SavedRecipient;
+  cardCount: number;
+  sharedFileName: string;
+}): void {
+  const { recipient, cardCount, sharedFileName } = params;
+
+  cy.intercept(
+    { method: "GET", pathname: "**/apps/files_sharing/api/v1/sharees" },
+    (req) => {
+      // The picker may also search for a partly typed address.
+      if (req.query.search === recipient.cloudId) {
+        req.alias = "savedContactSearch";
+      }
+    },
+  );
+
+  getExternalShareCombobox().clear().type(recipient.cloudId, {
+    delay: 0,
+    log: false,
+    parseSpecialCharSequences: false,
+  });
+
+  cy.wait("@savedContactSearch", { timeout: 20000 }).then(({ request, response }) => {
+    const pages = [readRemoteSharees(response?.body)];
+    laterShareePageUrls(request.url, cardCount).forEach((url) => {
+      cy.request({ url, headers: { "OCS-APIRequest": "true" }, log: false }).then(
+        ({ body }) => {
+          pages.push(readRemoteSharees(body));
+        },
+      );
+    });
+
+    cy.then(() => {
+      const sharee = requireRemoteSharee(pages, recipient);
+
+      cy.get<HTMLElement>('[role="option"]', { timeout: 20000 })
+        .filter((_, el) => optionShowsSharee(el, sharee))
+        .should("have.length", 1)
+        .and("be.visible")
+        .click();
+
+      saveExternalShare({ sharedFileName, expectedShareWith: recipient.cloudId });
+    });
+  });
+}
+
+function saveExternalShare(params: {
+  sharedFileName: string;
+  expectedShareWith?: string;
+}): void {
+  const { sharedFileName, expectedShareWith } = params;
+
   cy.intercept("POST", "**/ocs/v2.php/apps/files_sharing/api/v1/shares**").as(
     "ocsShareCreate",
   );
@@ -136,6 +210,15 @@ export function addExternalShare(
   cy.wait("@ocsShareCreate", { timeout: 20000 }).then((interception) => {
     const statusCode = interception.response?.statusCode;
     expect(statusCode, "OCS share create status code").to.be.oneOf([200, 201]);
+
+    const posted = interception.request.body;
+    if (
+      expectedShareWith !== undefined &&
+      (Number(posted?.shareType) !== REMOTE_SHARE_TYPE ||
+        posted?.shareWith !== expectedShareWith)
+    ) {
+      throw new Error("The posted share does not target the saved contact.");
+    }
   });
 
   waitForExternalShareCreateConfirmation(sharedFileName);

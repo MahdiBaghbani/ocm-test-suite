@@ -11,6 +11,7 @@ import {
   setBaseUrl,
   writeRuntime,
 } from "../../support/shared/procedural-flow";
+import { sendFileToAcceptedRecipient } from "../../support/shared/accepted-recipient";
 import { takeEvidenceScreenshot } from "../../support/shared/evidence";
 import { defineIdpLoginPrewarm } from "../../support/shared/idp-prewarm";
 import { defineContactTrustSetupSteps } from "../../support/shared/contact-trust-setup";
@@ -58,11 +59,6 @@ export function defineContactTokenScenarioCase(scenarioCase: ScenarioCase) {
 
         return resolveActorCredentials(scenarioCase.sender).then((senderCredentials) => {
           return resolveActorCredentials(scenarioCase.receiver).then((receiverCredentials) => {
-            const federatedRecipientId =
-              scenarioCase.receiverIdentity.buildFederatedRecipientId({
-                credentials: receiverCredentials,
-              });
-
             scenarioCase.senderLogin.login(senderCredentials);
             scenarioCase.senderLogin.assertLoggedIn();
 
@@ -78,9 +74,13 @@ export function defineContactTokenScenarioCase(scenarioCase: ScenarioCase) {
                 return undefined;
               });
 
-            scenarioCase.senderShareFile.sendFileToFederatedRecipient({
+            sendFileToAcceptedRecipient({
+              sender: scenarioCase.senderShareFile,
+              senderCredentials,
+              receiverIdentity: scenarioCase.receiverIdentity,
+              receiverCredentials,
               sharedFileName,
-              federatedRecipientId,
+              runtime,
             });
 
             takeEvidenceScreenshot({

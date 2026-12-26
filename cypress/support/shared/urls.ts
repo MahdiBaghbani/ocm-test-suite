@@ -1,9 +1,13 @@
+export function stripHttpScheme(value: string): string {
+  return value.replace(/^https?:\/\//, "");
+}
+
 export function parseRemoteHostFromFederatedRecipientId(
   federatedRecipientId: string,
 ): string {
   const afterAt =
     federatedRecipientId.split("@").at(-1) ?? federatedRecipientId;
-  const withoutProtocol = afterAt.replace(/^https?:\/\//, "");
+  const withoutProtocol = stripHttpScheme(afterAt);
   const hostAndMaybePath = withoutProtocol.split("/")[0] ?? withoutProtocol;
   return hostAndMaybePath.trim();
 }

@@ -12,9 +12,14 @@ import {
   setBaseUrl,
   writeRuntime,
 } from "../../support/shared/procedural-flow";
+import {
+  type AcceptanceRuntime,
+  captureAcceptanceScope,
+  sendFileToAcceptedRecipient,
+} from "../../support/shared/accepted-recipient";
 import { takeEvidenceScreenshot } from "../../support/shared/evidence";
 
-type RuntimeState = {
+type RuntimeState = AcceptanceRuntime & {
   acceptedContactUrl?: string;
   redirectUrl: string;
   sharedFileName: string;
@@ -48,30 +53,36 @@ export function defineContactWayfScenarioCase(scenarioCase: ScenarioCase) {
             checkpoint: "authenticated",
           });
 
-          return scenarioCase.contactWayfSender.createInviteLink({
-            note: `cypress ${scenarioCase.id}`,
-          }).then((inviteLink) => {
-            takeEvidenceScreenshot({
-              scenarioId: scenarioCase.id,
-              sequence: 2,
-              actor: "sender",
-              checkpoint: "invite-created",
-            });
+          return captureAcceptanceScope(
+            scenarioCase.senderShareFile,
+            senderCredentials,
+          ).then((acceptance) => {
+            return scenarioCase.contactWayfSender.createInviteLink({
+              note: `cypress ${scenarioCase.id}`,
+            }).then((inviteLink) => {
+              takeEvidenceScreenshot({
+                scenarioId: scenarioCase.id,
+                sequence: 2,
+                actor: "sender",
+                checkpoint: "invite-created",
+              });
 
-            const providerUrl = scenarioCase.receiverIdentity.getProviderUrl({
-              inviteLink,
-            });
+              const providerUrl = scenarioCase.receiverIdentity.getProviderUrl({
+                inviteLink,
+              });
 
-            return scenarioCase.contactWayfSender.captureReceiverRedirectUrl({
-              inviteLink,
-              providerUrl,
-            }).then((redirectUrl) => {
-              const runtimeState: RuntimeState = {
-                redirectUrl,
-                sharedFileName,
-              };
+              return scenarioCase.contactWayfSender.captureReceiverRedirectUrl({
+                inviteLink,
+                providerUrl,
+              }).then((redirectUrl) => {
+                const runtimeState: RuntimeState = {
+                  ...acceptance,
+                  redirectUrl,
+                  sharedFileName,
+                };
 
-              return writeRuntime(scenarioRuntimePath, runtimeState);
+                return writeRuntime(scenarioRuntimePath, runtimeState);
+              });
             });
           });
         });
@@ -135,11 +146,6 @@ export function defineContactWayfScenarioCase(scenarioCase: ScenarioCase) {
 
         return resolveActorCredentials(scenarioCase.sender).then((senderCredentials) => {
           return resolveActorCredentials(scenarioCase.receiver).then((receiverCredentials) => {
-            const federatedRecipientId =
-              scenarioCase.receiverIdentity.buildFederatedRecipientId({
-                credentials: receiverCredentials,
-              });
-
             scenarioCase.senderLogin.login(senderCredentials);
             scenarioCase.senderLogin.assertLoggedIn();
 
@@ -155,9 +161,13 @@ export function defineContactWayfScenarioCase(scenarioCase: ScenarioCase) {
                 return undefined;
               });
 
-            scenarioCase.senderShareFile.sendFileToFederatedRecipient({
+            sendFileToAcceptedRecipient({
+              sender: scenarioCase.senderShareFile,
+              senderCredentials,
+              receiverIdentity: scenarioCase.receiverIdentity,
+              receiverCredentials,
               sharedFileName,
-              federatedRecipientId,
+              runtime,
             });
 
             takeEvidenceScreenshot({
