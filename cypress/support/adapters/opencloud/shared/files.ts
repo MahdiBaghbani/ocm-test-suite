@@ -86,7 +86,7 @@ export function makeOpenCloudFilesHelpers(
       .should("be.visible")
       .click({ force: true });
 
-    cy.readFile(resolveCypressDownloadPath(fileName), { timeout: 30000 }).then(
+    cy.readFile(resolveCypressDownloadPath(fileName), { timeout: 30000 }).should(
       (content: string) => {
         expect(content.trim()).to.equal(expectedContent.trim());
       },
