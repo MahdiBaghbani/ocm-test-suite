@@ -24,6 +24,19 @@ OpenCloud images. The OCM Test Suite selects them through
 `config/actors/defaults.nuon` and injects them into Cypress as `sender_username`, `sender_password`,
 `receiver_username`, and `receiver_password`.
 
+## Nextcloud recipient check
+
+For Nextcloud senders in `contact-token` and `contact-wayf`, the suite requires
+one successful `invite-accepted` POST for the current invitation and provider
+after the receiver starts accepting. It matches the opaque user ID and provider
+to one saved address in the sender's default book. Missing traffic fails the test.
+
+The stock fixture has one ordinary address book and no synced directories.
+The first page of search results must include the saved card UID and address.
+The suite rejects duplicate addresses on any page and indistinguishable picker
+labels. It checks the address, remote share type and any `ocmContact` reference
+in the share POST. The receiver then accepts the share and checks the file contents.
+
 ## Provider JSON
 
 oCIS and OpenCloud need an `ocmproviders.json` that contains both the local

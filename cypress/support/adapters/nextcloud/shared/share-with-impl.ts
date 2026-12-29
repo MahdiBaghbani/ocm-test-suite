@@ -16,7 +16,13 @@ import {
   ensureFilesAppLoadedForShareAcceptance,
   renameFile,
 } from "./files";
-import { addExternalShare, handleShareAcceptance, openSharingPanel } from "./sharing";
+import { readSavedCards, requireSavedRecipient } from "./saved-contacts";
+import {
+  addExternalShare,
+  addSavedContactShare,
+  handleShareAcceptance,
+  openSharingPanel,
+} from "./sharing";
 
 export type NextcloudShareWithVersion = "v33" | "v34" | "v35";
 
@@ -77,7 +83,14 @@ export function createNextcloudShareWithAdapters(
     shareFileSender: {
       key,
       prepareShareFile,
-      sendFileToFederatedRecipient: shareFile,
+      sendFileToSavedContact({ sharedFileName, username, accepted }) {
+        readSavedCards(username).then((cards) => {
+          const recipient = requireSavedRecipient(cards, accepted);
+          ensureFilesAppActive();
+          openSharingPanel(sharedFileName);
+          addSavedContactShare({ recipient, sharedFileName, cardCount: cards.length });
+        });
+      },
     },
     shareFileReceiver: {
       key,

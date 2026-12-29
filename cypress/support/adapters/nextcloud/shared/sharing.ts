@@ -8,6 +8,14 @@ import {
   fileRowShowsSharedBadge,
   getFileRow,
 } from "./files";
+import {
+  assertPostedRecipient,
+  readRemoteSharees,
+  type RemoteSharee,
+  requireRemoteSharee,
+  type SavedRecipient,
+  showsRemoteSharee,
+} from "./saved-contacts";
 
 export function openSharingPanel(sharedFileName: string): void {
   getFileRow(sharedFileName).within(() => {
@@ -125,6 +133,71 @@ export function addExternalShare(
     timeout: 20000,
   }).should("be.visible");
 
+  saveExternalShare(sharedFileName);
+}
+
+export function addSavedContactShare(params: {
+  recipient: SavedRecipient;
+  cardCount: number;
+  sharedFileName: string;
+}): void {
+  const { recipient, sharedFileName } = params;
+  const senderOrigin = new URL(String(Cypress.config("baseUrl"))).origin;
+
+  cy.intercept(
+    { method: "GET", pathname: "**/apps/files_sharing/api/v1/sharees" },
+    (req) => {
+      // The picker may also search for a partly typed address.
+      if (req.query.search === recipient.cloudId && new URL(req.url).origin === senderOrigin) {
+        req.alias = "savedContactSearch";
+      }
+    },
+  );
+
+  getExternalShareCombobox().clear().type(recipient.cloudId, {
+    delay: 0,
+    log: false,
+    parseSpecialCharSequences: false,
+  });
+
+  cy.wait("@savedContactSearch", { timeout: 20000 }).then(({ request, response }) => {
+    expect(response?.statusCode, "recipient search status").to.eq(200);
+    const pages = [readRemoteSharees(response.body)];
+    // Nextcloud offsets cards before filtering. Even an empty page can precede a duplicate.
+    const url = new URL(request.url);
+    url.searchParams.set("format", "json");
+    for (let page = 2; page <= Math.max(2, params.cardCount); page++) {
+      url.searchParams.set("page", String(page));
+      cy.request({
+        url: url.href,
+        headers: { "OCS-APIRequest": "true", Accept: "application/json" },
+        followRedirect: false,
+        failOnStatusCode: false,
+        log: false,
+      }).then(({ status, body }) => {
+        expect(status, "recipient search status").to.eq(200);
+        pages.push(readRemoteSharees(body));
+      });
+    }
+
+    cy.then(() => {
+      const sharee = requireRemoteSharee(pages, recipient);
+
+      cy.get<HTMLElement>('[role="option"]', { timeout: 20000 })
+        .filter((_, el) => {
+          const labels = Array.from(el.querySelectorAll("*"), ({ textContent }) => textContent ?? "");
+          return showsRemoteSharee(labels, sharee);
+        })
+        .should("have.length", 1)
+        .and("be.visible")
+        .click();
+
+      saveExternalShare(sharedFileName, sharee);
+    });
+  });
+}
+
+function saveExternalShare(sharedFileName: string, sharee?: RemoteSharee): void {
   cy.intercept("POST", "**/ocs/v2.php/apps/files_sharing/api/v1/shares**").as(
     "ocsShareCreate",
   );
@@ -134,6 +207,7 @@ export function addExternalShare(
     .click();
 
   cy.wait("@ocsShareCreate", { timeout: 20000 }).then((interception) => {
+    if (sharee) assertPostedRecipient(sharee, interception.request.body);
     const statusCode = interception.response?.statusCode;
     expect(statusCode, "OCS share create status code").to.be.oneOf([200, 201]);
   });

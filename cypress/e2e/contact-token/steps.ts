@@ -9,8 +9,8 @@ import {
   requireString,
   runtimePath,
   setBaseUrl,
-  writeRuntime,
 } from "../../support/shared/procedural-flow";
+import { sendFileToAcceptedRecipient } from "../../support/shared/accepted-recipient";
 import { takeEvidenceScreenshot } from "../../support/shared/evidence";
 import { defineIdpLoginPrewarm } from "../../support/shared/idp-prewarm";
 import { defineContactTrustSetupSteps } from "../../support/shared/contact-trust-setup";
@@ -49,49 +49,7 @@ export function defineContactTokenScenarioCase(scenarioCase: ScenarioCase) {
     });
 
     it("sender shares file -> receiver can accept", () => {
-      return readRuntime(scenarioRuntimePath).then((runtime) => {
-        const sharedFileName = requireString(
-          scenarioRuntimePath,
-          runtime,
-          "sharedFileName",
-        );
-
-        return resolveActorCredentials(scenarioCase.sender).then((senderCredentials) => {
-          return resolveActorCredentials(scenarioCase.receiver).then((receiverCredentials) => {
-            const federatedRecipientId =
-              scenarioCase.receiverIdentity.buildFederatedRecipientId({
-                credentials: receiverCredentials,
-              });
-
-            scenarioCase.senderLogin.login(senderCredentials);
-            scenarioCase.senderLogin.assertLoggedIn();
-
-            scenarioCase.senderShareFile
-              .prepareShareFile({
-                sourceFileName: "welcome.txt",
-                sharedFileName,
-              })
-              .then(({ expectedContent }) => {
-                if (expectedContent !== undefined) {
-                  return writeRuntime(scenarioRuntimePath, { ...runtime, expectedContent });
-                }
-                return undefined;
-              });
-
-            scenarioCase.senderShareFile.sendFileToFederatedRecipient({
-              sharedFileName,
-              federatedRecipientId,
-            });
-
-            takeEvidenceScreenshot({
-              scenarioId: scenarioCase.id,
-              sequence: 6,
-              actor: "sender",
-              checkpoint: "share-saved",
-            });
-          });
-        });
-      });
+      return sendFileToAcceptedRecipient(scenarioCase, scenarioRuntimePath);
     });
 
     it("receiver accepts share -> file visible", () => {

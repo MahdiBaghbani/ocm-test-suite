@@ -7,10 +7,11 @@ import type {
   ProviderIdentityAdapter,
 } from "../contracts/contact";
 import type { ActorRef, LoginAdapter } from "../contracts/login";
+import type { ShareFileSenderAdapter } from "../contracts/share-file";
+import { readInviteRuntime } from "./accepted-recipient";
 import { takeEvidenceScreenshot } from "./evidence";
 import {
   clearRuntime,
-  readRuntime,
   requireString,
   setBaseUrl,
   writeRuntime,
@@ -30,6 +31,7 @@ export type ContactTrustSetupScenario = {
   contactTokenSender: ContactTokenSenderAdapter;
   contactTokenReceiver: ContactTokenReceiverAdapter;
   receiverIdentity: ProviderIdentityAdapter;
+  senderShareFile?: ShareFileSenderAdapter;
 };
 
 export type ContactTrustSetupConfig = {
@@ -92,7 +94,7 @@ export function defineContactTrustSetupSteps(config: ContactTrustSetupConfig): v
           checkpoint: "authenticated",
         });
 
-        return readRuntime(scenarioRuntimePath).then((runtime) => {
+        return readInviteRuntime(scenarioRuntimePath, scenarioCase.senderShareFile).then((runtime) => {
           const inviteToken = requireString(
             scenarioRuntimePath,
             runtime,

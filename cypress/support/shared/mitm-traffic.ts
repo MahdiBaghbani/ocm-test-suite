@@ -10,6 +10,7 @@ export const MITM_TRAFFIC_PATH = "/artifacts/mitm/flows/traffic.jsonl";
 
 export type MitmTrafficBody = {
   preview?: string | null;
+  truncated?: boolean;
 };
 
 export type MitmTrafficRecord = {
@@ -18,6 +19,7 @@ export type MitmTrafficRecord = {
     path?: string | null;
     url?: string | null;
     host?: string | null;
+    body?: MitmTrafficBody | null;
   };
   response?: {
     status_code?: number | null;
@@ -59,6 +61,9 @@ export function parseMitmTrafficJsonl(content: string): MitmTrafficRecord[] {
         path: typeof request.path === "string" ? request.path : null,
         url: typeof request.url === "string" ? request.url : null,
         host: typeof request.host === "string" ? request.host : null,
+        body: isRecord(request.body) && typeof request.body.preview === "string"
+          ? { preview: request.body.preview, truncated: request.body.truncated !== false }
+          : null,
       },
       response:
         response === undefined
